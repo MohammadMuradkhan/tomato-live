@@ -1,0 +1,20 @@
+
+> tomato-live@1.0.0 simulate
+> node scripts/simulate.js
+
+Orders ready: 300
+
+SIMULATION SUMMARY
+{
+  riders: 100,
+  ordersCreated: 300,
+  assigned: 300,
+  delivered: 300,
+  unfinished: 0,
+  doubleAssignments: 0,
+  acceptFailures: 0,
+  capacityViolations: 0,
+  dispatchTimeSeconds: 2.29,
+  targetSeconds: 120,
+  passed: true
+}

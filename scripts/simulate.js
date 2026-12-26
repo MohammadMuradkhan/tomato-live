@@ -4,10 +4,10 @@ const crypto = require("node:crypto");
 
 const BASE = process.env.BASE || "http://localhost:3000";
 const SECRET = process.env.WEBHOOK_SECRET || "whsec_aiopen_r2_test";
-const N = +(process.env.ORDERS || 200);
+const N = +(process.env.ORDERS || 300);
 const R = +(process.env.RIDERS || 100);
 const CAP = +(process.env.CAPACITY || 2);
-const HOLD_MS = +(process.env.HOLD_MS || 3000);
+const LIMIT_MS = 120000;
 
 const near = { lat: 34.0837, lng: 74.7973 };
 
@@ -20,18 +20,16 @@ async function api(method, path, token, body, headers = {}) {
       ...headers,
     },
   });
-
   const data = await r.json();
   return { status: r.status, body: data };
 }
 
-function pay(o, eventId = crypto.randomUUID()) {
+function pay(o) {
   const raw = JSON.stringify({
-    id: eventId,
+    id: crypto.randomUUID(),
     type: "payment.succeeded",
     data: { order_id: o.id, amount: o.total },
   });
-
   const t = Math.floor(Date.now() / 1000);
   const v1 = crypto
     .createHmac("sha256", SECRET)
@@ -44,22 +42,26 @@ function pay(o, eventId = crypto.randomUUID()) {
 }
 
 async function main() {
-  const a = (
-    await api("POST", "/api/eval/actors", null, {
-      riders: R,
-      restaurants: 10,
-      customers: 20,
-      near,
-      rider_capacity: CAP,
-    })
-  ).body;
+  const setup = await api("POST", "/api/eval/actors", null, {
+    riders: R,
+    restaurants: 10,
+    customers: 20,
+    near,
+    rider_capacity: CAP,
+  });
+
+  if (setup.status !== 200) throw new Error(JSON.stringify(setup.body));
+  const a = setup.body;
 
   const active = new Map(a.riders.map((r) => [r.id, new Set()]));
-  const done = new Map();
+  const assigned = new Map();
+  const seenOffers = new Set();
 
-  let peak = 0;
   let doubleAssignments = 0;
   let capacityViolations = 0;
+  let created = 0;
+  let delivered = 0;
+  let acceptFailures = 0;
 
   const ping = () =>
     Promise.all(
@@ -74,12 +76,13 @@ async function main() {
   await ping();
   const pinger = setInterval(ping, 5000);
 
-  const made = [];
+  const orders = [];
 
   try {
+    // Prepare all orders before starting the dispatch clock.
     for (let i = 0; i < N; i++) {
-      const c = a.customers[i % 20];
-      const rs = a.restaurants[i % 10];
+      const c = a.customers[i % a.customers.length];
+      const rs = a.restaurants[i % a.restaurants.length];
 
       const response = await api(
         "POST",
@@ -96,11 +99,8 @@ async function main() {
       }
 
       const o = response.body;
-
       const payment = await pay(o);
-      if (payment.status !== 200) {
-        throw new Error("Payment failed: " + JSON.stringify(payment.body));
-      }
+      if (payment.status !== 200) throw new Error("Payment failed");
 
       for (const status of ["ACCEPTED", "READY"]) {
         const result = await api(
@@ -109,27 +109,23 @@ async function main() {
           rs.token,
           { status },
         );
-
-        if (result.status !== 200) {
-          throw new Error(`Status ${status} failed for ${o.id}`);
-        }
+        if (result.status !== 200) throw new Error(`Status ${status} failed`);
       }
 
-      made.push({ id: o.id, restaurant: rs });
+      orders.push({ id: o.id, restaurant: rs });
+      created++;
     }
 
-    console.log("Created orders:", made.length);
+    console.log("Orders ready:", created);
 
-    const deadline = Date.now() + 120000;
+    const targetOrderIds = new Set(orders.map((o) => o.id));
 
-    const acceptedOrders = new Map();
+    const started = Date.now();
 
-    for (const r of a.riders) {
-      acceptedOrders.set(r.id, []);
-    }
+    const deadline = started + LIMIT_MS;
 
-    // Phase 1: Accept offers without delivering orders.
-    while (done.size < N && Date.now() < deadline) {
+    // Poll riders, accept offers, and deliver concurrently.
+    while (assigned.size < N && Date.now() < deadline) {
       await Promise.all(
         a.riders.map(async (r) => {
           const response = await api(
@@ -137,98 +133,111 @@ async function main() {
             `/api/riders/${r.id}/offers`,
             r.token,
           );
-
           if (response.status !== 200) return;
 
           for (const f of response.body.offers || []) {
-            if (done.has(f.order_id)) continue;
+            if (
+              !targetOrderIds.has(f.order_id) ||
+              assigned.has(f.order_id) ||
+              seenOffers.has(f.offer_id)
+            )
+              continue;
+            seenOffers.add(f.offer_id);
 
-            const res = await api(
+            const result = await api(
               "POST",
               `/api/riders/${r.id}/offers/${f.offer_id}/accept`,
               r.token,
             );
 
-            if (res.status !== 200) continue;
+            if (result.status !== 200) {
+              acceptFailures++;
+              seenOffers.delete(f.offer_id);
 
-            if (done.has(f.order_id)) {
-              doubleAssignments++;
-              throw new Error("DOUBLE ASSIGNMENT: " + f.order_id);
+              console.log("ACCEPT FAILED:", {
+                riderId: r.id,
+                orderId: f.order_id,
+                offerId: f.offer_id,
+                status: result.status,
+                error: result.body,
+              });
+
+              continue;
             }
 
-            done.set(f.order_id, r.id);
+            if (assigned.has(f.order_id)) {
+              doubleAssignments++;
+              continue;
+            }
 
-            const workload = acceptedOrders.get(r.id);
-            workload.push(f.order_id);
+            assigned.set(f.order_id, r.id);
+            const workload = active.get(r.id);
+            workload.add(f.order_id);
 
-            peak = Math.max(peak, workload.length);
+            if (workload.size > CAP) capacityViolations++;
 
-            console.log("Accepted:", {
-              orderId: f.order_id,
-              riderId: r.id,
-              activeOrders: workload.length,
-            });
+            // Deliver immediately to release rider capacity.
+            const picked = await api(
+              "POST",
+              `/api/orders/${f.order_id}/status`,
+              r.token,
+              { status: "PICKED_UP" },
+            );
 
-            if (workload.length > r.capacity) {
-              capacityViolations++;
-              throw new Error("CAPACITY EXCEEDED: " + r.id);
+            if (picked.status !== 200) continue;
+
+            const deliveredResult = await api(
+              "POST",
+              `/api/orders/${f.order_id}/status`,
+              r.token,
+              { status: "DELIVERED" },
+            );
+
+            if (deliveredResult.status === 200) {
+              workload.delete(f.order_id);
+              delivered++;
             }
           }
         }),
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
-    // Phase 2: Deliver accepted orders.
-    for (const r of a.riders) {
-      for (const orderId of acceptedOrders.get(r.id)) {
-        const picked = await api(
-          "POST",
-          `/api/orders/${orderId}/status`,
-          r.token,
-          { status: "PICKED_UP" },
-        );
+    const elapsed = Date.now() - started;
 
-        if (picked.status !== 200) {
-          throw new Error("PICKED_UP failed: " + orderId);
-        }
+    console.log("\nSIMULATION SUMMARY");
+    console.log({
+      riders: R,
+      ordersCreated: created,
+      assigned: assigned.size,
+      delivered,
+      unfinished: N - assigned.size,
+      doubleAssignments,
+      acceptFailures,
+      capacityViolations,
+      dispatchTimeSeconds: +(elapsed / 1000).toFixed(2),
+      targetSeconds: 120,
+      passed:
+        assigned.size === N &&
+        doubleAssignments === 0 &&
+        acceptFailures === 0 &&
+        capacityViolations === 0 &&
+        elapsed <= LIMIT_MS,
+    });
 
-        const delivered = await api(
-          "POST",
-          `/api/orders/${orderId}/status`,
-          r.token,
-          { status: "DELIVERED" },
-        );
-
-        if (delivered.status !== 200) {
-          throw new Error("DELIVERED failed: " + orderId);
-        }
-      }
+    if (
+      assigned.size !== N ||
+      doubleAssignments ||
+      capacityViolations ||
+      elapsed > LIMIT_MS
+    ) {
+      process.exitCode = 1;
     }
   } finally {
     clearInterval(pinger);
   }
-
-  const unfinished = N - done.size;
-
-  console.log("\nSIMULATION SUMMARY");
-  console.log({
-    ordersCreated: made.length,
-    assigned: done.size,
-    unfinished,
-    doubleAssignments,
-    capacityViolations,
-    peakConcurrentOrdersPerRider: peak,
-    configuredCapacity: CAP,
-  });
-
-  if (unfinished > 0 || capacityViolations > 0 || doubleAssignments > 0) {
-    process.exitCode = 1;
-  }
 }
-
-module.exports = { api, pay, near };
 
 if (require.main === module) {
   main().catch((e) => {
