@@ -1,0 +1,112 @@
+Created orders: 20
+Accepted: {
+  orderId: 'ord_d81b00fc2600e4b51b',
+  riderId: 'ride_d261b297425b361c0a',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_562cc5be1831870d5c',
+  riderId: 'ride_e3c9df1a37a8428556',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_58c25b98e617b339ae',
+  riderId: 'ride_af14660e4781ef1a3f',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_e3d1bddeb152525837',
+  riderId: 'ride_387cfaff8c0fc38aa3',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_93671c0ccc88a5f301',
+  riderId: 'ride_044ae0eac60cf0bed1',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_c2ad0d83d915d9b4fb',
+  riderId: 'ride_d261b297425b361c0a',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_d0e3aa6d2a64a93d08',
+  riderId: 'ride_e3c9df1a37a8428556',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_d871d0a3f8b07cdda2',
+  riderId: 'ride_af14660e4781ef1a3f',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_76547cfcc54647b79a',
+  riderId: 'ride_387cfaff8c0fc38aa3',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_9f55abaa15eef00f92',
+  riderId: 'ride_044ae0eac60cf0bed1',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_850a1efdcf5d7ef4a0',
+  riderId: 'ride_2eca8244ec466107f9',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_8bbfa267e7dc7819f8',
+  riderId: 'ride_f3009237d0c981173d',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_c837bc3ceecfbc1a04',
+  riderId: 'ride_df03363f85c6e08fcc',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_09cca7ed7d2872a4ba',
+  riderId: 'ride_903d74667689447e72',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_2aba6c806cae4ee832',
+  riderId: 'ride_2eca8244ec466107f9',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_c3531126c60cecff84',
+  riderId: 'ride_f3009237d0c981173d',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_245738c503668d38c4',
+  riderId: 'ride_df03363f85c6e08fcc',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_b6057ba58227772a11',
+  riderId: 'ride_903d74667689447e72',
+  activeOrders: 2
+}
+Accepted: {
+  orderId: 'ord_7cc2b680554509b8e2',
+  riderId: 'ride_d0633e6b1ac79589c8',
+  activeOrders: 1
+}
+Accepted: {
+  orderId: 'ord_88e41099eca5bf6bfe',
+  riderId: 'ride_d0633e6b1ac79589c8',
+  activeOrders: 2
+}
+
+SIMULATION SUMMARY
+{
+  ordersCreated: 20,
+  assigned: 20,
+  unfinished: 0,
+  doubleAssignments: 0,
+  capacityViolations: 0,
+  peakConcurrentOrdersPerRider: 2,
+  configuredCapacity: 2
+}
