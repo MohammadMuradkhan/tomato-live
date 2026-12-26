@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+node_modules/
+tomato.db
+tomato.db-shm
+tomato.db-wal
